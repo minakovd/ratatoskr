@@ -23,6 +23,25 @@
 
 ---
 
+## Ratatoskr — a sovereign fork
+
+This repository is a personal fork of [ductor](https://github.com/PleasePrompto/ductor), maintained independently. All credit for the project itself goes to the upstream author. Key differences from upstream:
+
+- **`project_roots`** — a config map from a forum topic to a project directory, so each topic's Claude CLI starts in its own project cwd and picks up that project's `CLAUDE.md`, `.claude/agents`, `.claude/skills`, and `.mcp.json`. Example:
+
+  ```json
+  "project_roots": {
+    "-100123456789:19": "~/projects/my-paper",
+    "MyProject": "~/projects/my-project"
+  }
+  ```
+
+  Keys are matched by topic name first, then by `<chat_id>:<topic_id>` / `<topic_id>` id keys. The map is hot-reloadable — config edits apply without a restart.
+- **AuthMiddleware fix** — the shared group-allowlist set keeps its identity inside the middleware, so hot-reloading `allowed_group_ids` works even when the bot started with an empty allowlist.
+- **No support obligations.** This fork tracks its maintainer's needs; upstream is welcome to cherry-pick anything at will.
+
+---
+
 If you want to control Claude Code, Google's Gemini CLI, OpenAI's Codex CLI, or Antigravity CLI via Telegram, Matrix, or Slack, build automations, or manage multiple agents easily — ductor is the right tool for you. The messaging layer is modular: Telegram, Matrix, and Slack ship today, and new transports plug into the same transport-agnostic core.
 
 ductor runs on your machine and sends simple console commands as if you were typing them yourself, so you can use your active subscriptions (Claude Max, Google AI Ultra, etc.) directly. No API proxying, no SDK patching, no spoofed headers. Just the official CLIs, executed as subprocesses, with all state kept in plain JSON and Markdown under `~/.ductor/`.
