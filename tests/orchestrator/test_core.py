@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from ductor_bot.bus.bus import MessageBus
 from ductor_bot.cli.auth import AuthResult, AuthStatus
-from ductor_bot.cli.types import AgentResponse
+from ductor_bot.cli.types import AgentRequest, AgentResponse
 from ductor_bot.config import AgentConfig
 from ductor_bot.errors import CLIError, CronError, SessionError, StreamError, WorkspaceError
 from ductor_bot.orchestrator.core import NamedSessionRequest, Orchestrator
@@ -891,3 +892,71 @@ async def test_submit_named_session_keeps_valid_effort_for_claude(
         orch.submit_named_session(1, "go", req)
 
     assert captured["effort"] == "max"  # claude supports max
+
+
+# -- project root resolution --
+
+
+def test_working_dir_none_without_project_roots_or_default(orch: Orchestrator) -> None:
+    """Nothing configured: every turn keeps the shared workspace."""
+    assert orch._resolve_request_working_dir(AgentRequest(prompt="hi", chat_id=1)) is None
+    assert (
+        orch._resolve_request_working_dir(AgentRequest(prompt="hi", chat_id=1, topic_id=5)) is None
+    )
+
+
+def test_working_dir_default_project_root_without_topic(orch: Orchestrator, tmp_path: Path) -> None:
+    """DMs and General (no topic id) run in ``default_project_root``."""
+    role = tmp_path / "role"
+    role.mkdir()
+    orch._config.default_project_root = str(role)
+
+    result = orch._resolve_request_working_dir(AgentRequest(prompt="hi", chat_id=1))
+
+    assert result == str(role.resolve())
+
+
+def test_working_dir_default_project_root_in_unmapped_topic(
+    orch: Orchestrator, tmp_path: Path
+) -> None:
+    """A topic without a ``project_roots`` key falls back to the default."""
+    role = tmp_path / "role"
+    role.mkdir()
+    orch._config.project_roots = {"other": str(tmp_path)}
+    orch._config.default_project_root = str(role)
+
+    result = orch._resolve_request_working_dir(AgentRequest(prompt="hi", chat_id=1, topic_id=5))
+
+    assert result == str(role.resolve())
+
+
+def test_working_dir_topic_key_beats_default_project_root(
+    orch: Orchestrator, tmp_path: Path
+) -> None:
+    """A matching topic-name key still wins over the default."""
+    backend = tmp_path / "backend"
+    role = tmp_path / "role"
+    backend.mkdir()
+    role.mkdir()
+    orch._config.project_roots = {"backend": str(backend)}
+    orch._config.default_project_root = str(role)
+    orch._sessions.set_topic_name_resolver(lambda _chat_id, _topic_id: "backend")
+
+    result = orch._resolve_request_working_dir(AgentRequest(prompt="hi", chat_id=1, topic_id=5))
+
+    assert result == str(backend.resolve())
+
+
+def test_working_dir_named_session_ignores_default_project_root(
+    orch: Orchestrator, tmp_path: Path
+) -> None:
+    """Named sessions keep the workspace even with a default configured."""
+    role = tmp_path / "role"
+    role.mkdir()
+    orch._config.default_project_root = str(role)
+
+    result = orch._resolve_request_working_dir(
+        AgentRequest(prompt="hi", chat_id=1, process_label="ns:review")
+    )
+
+    assert result is None

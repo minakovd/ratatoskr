@@ -53,6 +53,7 @@ _HOT_RELOADABLE: frozenset[str] = frozenset(
         "cleanup",
         "cli_parameters",
         "project_roots",
+        "default_project_root",
         "allowed_user_ids",
         "allowed_group_ids",
         "group_mention_only",

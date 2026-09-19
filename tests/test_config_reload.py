@@ -89,6 +89,12 @@ class TestClassifyChanges:
         assert hot == {"project_roots": {"my-project": "~/code/my-project"}}
         assert restart == []
 
+    def test_default_project_root_is_hot_reloadable(self) -> None:
+        changes = {"default_project_root": (None, "~/roles/editor")}
+        hot, restart = classify_changes(changes)
+        assert hot == {"default_project_root": "~/roles/editor"}
+        assert restart == []
+
 
 class TestConfigReloader:
     def _write_config(self, path: Path, **overrides: Any) -> AgentConfig:
@@ -227,6 +233,23 @@ class TestConfigReloader:
 
         assert cfg.project_roots == {"my-project": "~/code/my-project"}
         assert applied.get("project_roots") == {"my-project": "~/code/my-project"}
+
+    async def test_default_project_root_hot_reload(self, tmp_path: Path) -> None:
+        config_path = tmp_path / "config.json"
+        cfg = self._write_config(config_path)
+
+        applied: dict[str, Any] = {}
+
+        def capture(_config: AgentConfig, hot: dict[str, Any]) -> None:
+            applied.update(hot)
+
+        reloader = ConfigReloader(config_path, cfg, on_hot_reload=capture)
+
+        self._write_config(config_path, default_project_root="~/roles/editor")
+        await reloader._check()
+
+        assert cfg.default_project_root == "~/roles/editor"
+        assert applied.get("default_project_root") == "~/roles/editor"
 
     async def test_same_content_rewrite_no_callback(self, tmp_path: Path) -> None:
         config_path = tmp_path / "config.json"

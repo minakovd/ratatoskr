@@ -217,11 +217,13 @@ class Orchestrator:
         self._register_commands()
 
     def _resolve_request_working_dir(self, request: AgentRequest) -> str | None:
-        """Map a CLI request to a per-topic project root, if configured.
+        """Map a CLI request to a project root, if configured.
 
-        Returns ``None`` (keep the default workspace) for named sessions —
-        their resume consistency depends on a stable working dir — and when
-        no ``project_roots`` entry matches the request's topic.
+        Per-topic ``project_roots`` keys are tried first; when none matches
+        (also for DMs and General, where there is no topic) the
+        ``default_project_root`` fallback applies. Returns ``None`` (keep the
+        default workspace) for named sessions — their resume consistency
+        depends on a stable working dir — and when nothing is configured.
         """
         if request.process_label.startswith("ns:"):
             return None  # named sessions stay in workspace (resume consistency)
@@ -230,6 +232,7 @@ class Orchestrator:
             chat_id=request.chat_id,
             topic_id=request.topic_id,
             topic_name=self._sessions.resolve_topic_name(request.chat_id, request.topic_id),
+            default=self._config.default_project_root,
         )
 
     @property

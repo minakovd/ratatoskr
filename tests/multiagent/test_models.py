@@ -189,3 +189,23 @@ class TestMergeSubAgentConfig:
 
         assert result.api.enabled is True
         assert result.api.port == 8742
+
+    def test_default_project_root_from_sub(self) -> None:
+        """Sub-agent ``default_project_root`` overrides the main agent's."""
+        main = self._main_config()
+        main.default_project_root = "/main/role"
+        sub = SubAgentConfig(
+            name="sub1", telegram_token="sub-token", default_project_root="~/roles/editor"
+        )
+        result = merge_sub_agent_config(main, sub, Path("/agents/sub1"))
+
+        assert result.default_project_root == "~/roles/editor"
+
+    def test_default_project_root_none_inherits_main(self) -> None:
+        """Omitted ``default_project_root`` keeps the main agent's value."""
+        main = self._main_config()
+        main.default_project_root = "/main/role"
+        sub = SubAgentConfig(name="sub1", telegram_token="sub-token")
+        result = merge_sub_agent_config(main, sub, Path("/agents/sub1"))
+
+        assert result.default_project_root == "/main/role"

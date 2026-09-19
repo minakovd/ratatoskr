@@ -97,3 +97,80 @@ def test_empty_roots_returns_none() -> None:
 def test_no_matching_key_returns_none(tmp_path: Path) -> None:
     roots = {"other": str(tmp_path)}
     assert resolve_project_root(roots, chat_id=1, topic_id=5, topic_name="mine") is None
+
+
+# -- default_project_root fallback --
+
+
+def test_default_used_when_no_key_matches(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    role = tmp_path / "role"
+    role.mkdir()
+    roots = {"other": str(tmp_path)}
+    with caplog.at_level("INFO", logger="ductor_bot.workspace.project_roots"):
+        result = resolve_project_root(
+            roots, chat_id=1, topic_id=5, topic_name="mine", default=str(role)
+        )
+    assert result == str(role.resolve())
+    assert any("project_roots default" in rec.message for rec in caplog.records)
+
+
+def test_default_used_when_topic_id_is_none(tmp_path: Path) -> None:
+    role = tmp_path / "role"
+    role.mkdir()
+    roots = {"general": str(tmp_path)}
+    result = resolve_project_root(
+        roots, chat_id=1, topic_id=None, topic_name="general", default=str(role)
+    )
+    assert result == str(role.resolve())
+
+
+def test_default_used_when_roots_empty(tmp_path: Path) -> None:
+    role = tmp_path / "role"
+    role.mkdir()
+    result = resolve_project_root({}, chat_id=1, topic_id=5, topic_name="x", default=str(role))
+    assert result == str(role.resolve())
+
+
+def test_matching_key_beats_default(tmp_path: Path) -> None:
+    by_topic = tmp_path / "by-topic"
+    role = tmp_path / "role"
+    by_topic.mkdir()
+    role.mkdir()
+    roots = {"5": str(by_topic)}
+    result = resolve_project_root(roots, chat_id=1, topic_id=5, topic_name=None, default=str(role))
+    assert result == str(by_topic.resolve())
+
+
+def test_default_used_when_matched_key_directory_is_missing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    role = tmp_path / "role"
+    role.mkdir()
+    roots = {"5": str(tmp_path / "gone")}
+    with caplog.at_level("WARNING", logger="ductor_bot.workspace.project_roots"):
+        result = resolve_project_root(
+            roots, chat_id=1, topic_id=5, topic_name=None, default=str(role)
+        )
+    assert result == str(role.resolve())
+    assert any("gone" in rec.message for rec in caplog.records)
+
+
+def test_missing_default_warns_and_returns_none(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("WARNING", logger="ductor_bot.workspace.project_roots"):
+        result = resolve_project_root(
+            {}, chat_id=1, topic_id=None, topic_name=None, default=str(tmp_path / "absent")
+        )
+    assert result is None
+    assert any("absent" in rec.message for rec in caplog.records)
+
+
+def test_default_tilde_expansion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    role = tmp_path / "code" / "role"
+    role.mkdir(parents=True)
+    result = resolve_project_root(
+        {}, chat_id=1, topic_id=None, topic_name=None, default="~/code/role"
+    )
+    assert result == str(role.resolve())

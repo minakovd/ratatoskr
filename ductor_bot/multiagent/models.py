@@ -64,6 +64,9 @@ class SubAgentConfig(BaseModel):
     api: ApiConfig | None = None
     cli_parameters: CLIParametersConfig | None = None
     user_timezone: str | None = None
+    # Fallback working dir for every turn (DMs and General included); lets a
+    # sub-agent act as a role bot running in its own project directory.
+    default_project_root: str | None = None
 
 
 def merge_sub_agent_config(
