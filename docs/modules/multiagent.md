@@ -79,6 +79,23 @@ Minimal entry:
 }
 ```
 
+Role-bot entry — every turn of this sub-agent (any topic, DMs and General
+included) runs in one project directory instead of its workspace:
+
+```json
+{
+  "name": "editor",
+  "telegram_token": "123456:ABC...",
+  "allowed_user_ids": [12345678],
+  "default_project_root": "~/roles/editor"
+}
+```
+
+`default_project_root` is the fallback working dir when no `project_roots` key
+matches (see `docs/config.md`): a topic key still wins, named sessions and
+Docker mode keep the workspace, a missing directory logs a warning and falls
+back to the workspace.
+
 Merge behavior:
 
 - base: main `AgentConfig`

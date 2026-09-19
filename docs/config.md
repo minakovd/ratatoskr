@@ -82,6 +82,7 @@ Changes take effect on the next CLI invocation (mtime-based cache invalidation, 
 | `reasoning_effort` | `str` | `"medium"` | Default reasoning effort for Claude (`--effort`) and Codex (`-c model_reasoning_effort`); per-session override via `/effort` |
 | `append_system_prompt_files` | `list[str]` | `[]` | Workspace-relative files appended to the system prompt on every agent-driven turn (chat, named sessions, inter-agent, tasks); paths escaping the workspace and files over 256 KiB are skipped |
 | `project_roots` | `dict[str, str]` | `{}` | Per-topic working-directory override: maps a topic key to a directory the CLI runs in instead of the shared workspace (see below) |
+| `default_project_root` | `str \| None` | `None` | Fallback working directory when no `project_roots` key matches, DMs and General included (see below) |
 | `file_access` | `str` | `"all"` | File access scope (`all`, `home`, `workspace`) for file sends and API `GET /files`; unknown values fall back to workspace-only |
 | `gemini_api_key` | `str \| None` | `None` | Config fallback key injected for Gemini API-key mode |
 | `transport` | `str` | `"telegram"` | Messaging transport: `"telegram"` or `"matrix"` |
@@ -148,12 +149,35 @@ Keys are tried in priority order; the first that maps to an existing directory w
 
 Behavior:
 
-- only applies inside a topic (`topic_id` set); the general chat and named sessions (`ns:` — resume consistency) always keep the default workspace.
+- only applies inside a topic (`topic_id` set); the general chat and DMs keep the default workspace unless `default_project_root` is set, named sessions (`ns:` — resume consistency) always do.
 - skipped in Docker mode: `docker_wrap` maps cwd into the container relative to the workspace and would fail on an outside path.
 - when an override is active, a note is appended to the system prompt telling the agent to address bot memory (`memory_system/MAINMEMORY.md`) by its absolute workspace path, so a relative reference does not land inside the user's project repo.
 - hot-reloadable.
 
 Security note: topic **names** are set by anyone with Telegram's "Manage Topics" right, so in a multi-admin group a name key can be claimed by renaming an unrelated topic. Prefer `"<chat_id>:<topic_id>"` keys for sensitive roots.
+
+### `default_project_root`
+
+Fallback working directory for CLI turns when no `project_roots` key matches —
+including DMs and the General topic, where there is no topic id at all. It lets
+an agent (typically a sub-agent acting as a role bot with its own `CLAUDE.md`)
+run in one project directory everywhere instead of the shared workspace.
+
+```json
+{
+  "default_project_root": "~/roles/editor"
+}
+```
+
+Behavior:
+
+- a matching `project_roots` key still wins; the default applies only when the key lookup yields nothing (no topic, no key, or every mapped directory is missing).
+- same exclusions as `project_roots`: named sessions (`ns:`) and Docker mode keep the shared workspace, and the absolute-path memory note is appended to the system prompt in the same way.
+- `~` is expanded; a default pointing at a non-existent directory logs a warning and the turn stays in the shared workspace.
+- `null` (the default) disables the fallback.
+- hot-reloadable; sub-agents override it per entry in `agents.json`.
+
+Security note: unlike a topic key, the default applies to every chat the agent accepts, DMs included — point it at a directory that is safe for all of the agent's allowed users.
 
 ## `MatrixConfig`
 
@@ -583,7 +607,7 @@ Hot-reloadable top-level fields:
 - `idle_timeout_minutes`, `session_age_warning_hours`, `daily_reset_hour`, `daily_reset_enabled`
 - `permission_mode`, `file_access`, `user_timezone`
 - `streaming`, `heartbeat`, `cleanup`, `cli_parameters`, `scene`, `image`, `language`
-- `project_roots` (per-topic working-dir overrides take effect on the next turn)
+- `project_roots`, `default_project_root` (working-dir overrides take effect on the next turn)
 - `allowed_user_ids`, `allowed_group_ids`, `group_mention_only`
 
 Current non-hot fields that often surprise people:
@@ -751,6 +775,7 @@ Managed via:
 | `api` | `ApiConfig` | no | disabled | Disabled by default for sub-agents |
 | `cli_parameters` | `CLIParametersConfig` | no | inherited | |
 | `user_timezone` | `str` | no | inherited | |
+| `default_project_root` | `str` | no | inherited | Fallback working dir for every turn, DMs and General included (see `default_project_root` above) |
 
 "inherited" means the value comes from the main agent's `config.json` when omitted.
 
